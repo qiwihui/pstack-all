@@ -64,6 +64,16 @@ try {
     syncedAt: new Date().toISOString(),
   };
   writeFileSync(UPSTREAM_META, `${JSON.stringify(metadata, null, 2)}\n`);
+
+  const pkgPath = join(ROOT, "package.json");
+  if (existsSync(pkgPath) && pluginJson.version) {
+    const pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
+    if (pkg.version !== pluginJson.version) {
+      pkg.version = pluginJson.version;
+      writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+    }
+  }
+
   console.log(`Synced pstack v${metadata.version} (${commit.slice(0, 12)}) into pstack/`);
 
   if (!skipGenerate) {

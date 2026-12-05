@@ -2,67 +2,128 @@
 
 English | [简体中文](./README.zh-CN.md)
 
-Standalone mirror of [`cursor/plugins/pstack`](https://github.com/cursor/plugins/tree/main/pstack) with multi-harness plugin distributions for **Cursor**, **Claude Code**, and **Google Antigravity**.
+Standalone mirror of [`cursor/plugins/pstack`](https://github.com/cursor/plugins/tree/main/pstack) with multi-harness plugin distributions, `SessionStart` automatic routing hooks, and a zero-dependency CLI installer for **Cursor**, **Claude Code**, **Google Antigravity**, **Codex**, **GitHub Copilot**, and shared **`~/.agents/skills/`** harnesses.
+
+This repository syncs only upstream `pstack/` (60 skills, 2 agents) with zero source modifications, and generates per-harness bundles from standalone adapters.
 
 ## Structure
 
 - [`pstack/`](./pstack/) — verbatim standalone sync of `cursor/plugins/pstack` (Cursor-native).
-- [`adapters/antigravity.md`](./adapters/antigravity.md) — harness adapter mapping Cursor tools, subagents, model tiers, rules, and paths to Antigravity.
-- [`harness/pstack/antigravity/`](./harness/pstack/antigravity/) — generated Google Antigravity plugin (`.antigravity-plugin/plugin.json`, `plugin.json`, `skills/`, adapted `agents/`, `assets/logo.png`, `docs/harness/antigravity.md`, `docs/guide/`).
-- [`harness/pstack/claude-code/`](./harness/pstack/claude-code/) — generated Claude Code plugin.
-- [`scripts/sync-pstack.mjs`](./scripts/sync-pstack.mjs) — sparse-clones `pstack/` from `cursor/plugins`, records [`.pstack-upstream.json`](./.pstack-upstream.json), and regenerates all harness trees.
-- [`scripts/generate-pstack-harness-trees.mjs`](./scripts/generate-pstack-harness-trees.mjs) — validates adapter coverage & links and generates both `claude-code` and `antigravity` trees (`--check` for CI).
+- [`adapters/`](./adapters/) — harness adapters (`antigravity.md`, `codex.md`, `copilot.md`, `skills.md`) mapping Cursor tools, subagents, models, rules, and paths.
+- [`hooks/`](./hooks/) — cross-harness `SessionStart` automatic routing hooks and POSIX `awk` model-sheet validators.
+- [`lib/`](./lib/) & [`bin/pstack-all.mjs`](./bin/pstack-all.mjs) — shared harness renderer and zero-dependency CLI installer.
+- [`harness/pstack/`](./harness/pstack/) — generated plugin trees for `claude-code`, `antigravity`, `codex`, `copilot`, and `skills` (shared `~/.agents/skills/`).
+- [`scripts/sync-pstack.mjs`](./scripts/sync-pstack.mjs) — sparse-clones `pstack/` from `cursor/plugins`, records [`.pstack-upstream.json`](./.pstack-upstream.json), bumps [`package.json`](./package.json), and regenerates all harness trees.
+- [`scripts/generate-pstack-harness-trees.mjs`](./scripts/generate-pstack-harness-trees.mjs) — validates adapter coverage & links and builds all 5 harness trees (`--check` for CI).
+- [`scripts/check-docs.mjs`](./scripts/check-docs.mjs) — validates README links, marketplace manifests, version lockstep, and the Chinese skill reference table.
 
 ## Install
 
-### Antigravity
+### Unified CLI (`pstack-all`)
 
-Using the Antigravity CLI:
+Run from a local clone (or via `npx pstack-all` once published to npm):
 
 ```bash
-git clone https://github.com/qiwihui/pstack-all.git
-agy plugin install ./pstack-all/harness/pstack/antigravity
+node bin/pstack-all.mjs            # interactive picker (TTY)
+node bin/pstack-all.mjs --list     # show harnesses and detected CLIs
+node bin/pstack-all.mjs --yes      # install into every detected CLI on PATH
 ```
 
-Or using the included installer script (no `agy` CLI required):
+Common flags:
+
+| Flag | Effect |
+| --- | --- |
+| `--only <ids>` | Install specific harnesses (`agy,claude,codex,copilot,skills`) |
+| `--workspace <dir>` | Install into `<dir>/.agents/plugins` (`agy`) or `<dir>/.agents/skills` (`skills`) |
+| `--symlink` | Symlink plugin directory instead of copying (`agy`) |
+| `--cli` / `--copy` | Force `agy plugin install` or direct file copy for Antigravity |
+| `--dry-run` | Print planned steps without changing files or running commands |
+
+> Note: `skills` (`~/.agents/skills/`) is excluded from `--yes` auto-selection so Codex does not load every skill twice alongside its native plugin.
+
+### Per-harness install
+
+#### Antigravity
+
+- **4x billing protection**: Antigravity bills plugin custom agents under `agents/` at 4x the standard quota rate ([antigravity-cli#1890](https://github.com/google-antigravity/antigravity-cli/issues/1890)). Therefore [`harness/pstack/antigravity/`](./harness/pstack/antigravity/) omits top-level `agents/`, ships agent prompts under `references/agents/`, and routes subagents through built-in `self` and `research`.
+- **Automatic routing**: Includes root [`hooks.json`](./harness/pstack/antigravity/hooks.json) running `SessionStart` to inject the `poteto-mode` routing mandate and validated tiers (`inherit`, `pro`, `flash`, `flash_lite`) from `~/.gemini/config/pstack-models.md` (with fallback to `~/.gemini/config/rules/pstack-models.md`).
 
 ```bash
-# Global install (~/.gemini/config/plugins/pstack)
+# Via unified CLI (uses `agy plugin install` if `agy` is on PATH, else copies to ~/.gemini/config/plugins/pstack)
+node bin/pstack-all.mjs --only agy --yes
+
+# Via Antigravity CLI directly from a clone
+agy plugin install ./harness/pstack/antigravity
+
+# Via standalone shell installer
 ./scripts/install-antigravity.sh
-
-# Workspace install (<repo>/.agents/plugins/pstack)
 ./scripts/install-antigravity.sh --workspace /path/to/your/repo
-
-# Symlink for local development
-./scripts/install-antigravity.sh --symlink
 ```
 
-Once installed, start a new Antigravity session and run `/setup-pstack` or `/poteto-mode`.
-In Antigravity, `/setup-pstack` writes your model tier overrides to `~/.gemini/config/rules/pstack-models.md` with `trigger: always_on` frontmatter, and every skill with Cursor-specific names points to [the Antigravity adapter](./adapters/antigravity.md).
-
-### Claude Code
+#### Claude Code
 
 ```bash
 /plugin marketplace add qiwihui/pstack-all
 /plugin install pstack@pstack-all
 ```
 
-### Cursor
-
-Use `pstack/` directly (or add `qiwihui/pstack-all` as a plugin marketplace).
-
-## Syncing from upstream
-
-To pull the latest `pstack` from `cursor/plugins@main` and regenerate the Claude Code and Antigravity harness trees:
+#### Codex
 
 ```bash
-node scripts/sync-pstack.mjs
+codex plugin marketplace add qiwihui/pstack-all
+codex plugin add pstack@pstack-all
 ```
 
-To verify generated trees are up to date (also run in CI):
+Uses [`.agents/plugins/marketplace.json`](./.agents/plugins/marketplace.json) and [`harness/pstack/codex/`](./harness/pstack/codex/). Invoke skills with `$pstack:<name>` or `/skills`.
+
+#### GitHub Copilot (CLI & App)
 
 ```bash
-node scripts/generate-pstack-harness-trees.mjs --check
+copilot plugin marketplace add qiwihui/pstack-all
+copilot plugin install pstack@pstack-all
+```
+
+Uses [`.github/plugin/marketplace.json`](./.github/plugin/marketplace.json) and [`harness/pstack/copilot/`](./harness/pstack/copilot/). Load skills by bare name via `skill` or type `/pstack:<name>` in the CLI.
+
+#### Shared `~/.agents/skills/` (Gemini CLI, DeepSeek Harness, Prime Agent, skills-only Codex)
+
+```bash
+node bin/pstack-all.mjs --only skills --yes
+```
+
+Links each skill directory into `~/.agents/skills/` (or `<workspace>/.agents/skills/` with `--workspace`). Shared skills installations have no `SessionStart` routing hook; request `poteto-mode` explicitly or add a standing instruction in `AGENTS.md` / `GEMINI.md`.
+
+#### Cursor
+
+Use [`pstack/`](./pstack/) directly or add `qiwihui/pstack-all` as a Cursor plugin marketplace via [`.cursor-plugin/marketplace.json`](./.cursor-plugin/marketplace.json).
+
+## SessionStart hook & configuration
+
+All plugin harnesses with hook support (`claude-code`, `antigravity`, `codex`, `copilot`) bundle a `SessionStart` hook that injects the `poteto-mode` routing prompt and reads role overrides from the runtime's model sheet:
+
+- Antigravity: `~/.gemini/config/pstack-models.md` (fallback: `~/.gemini/config/rules/pstack-models.md`)
+- Claude Code: `.claude/pstack-models.md`, `${CLAUDE_CONFIG_DIR:-~/.claude}/rules/pstack-models.md`, or `${CLAUDE_CONFIG_DIR:-~/.claude}/pstack-models.md`
+- Codex: `${CODEX_HOME:-~/.codex}/pstack-models.md`
+- GitHub Copilot: `${COPILOT_HOME:-~/.copilot}/pstack-models.md`
+
+To disable the automatic routing mandate while keeping validated role overrides (where supported), add `session hook: off` to the model sheet or set `PSTACK_SESSION_HOOK=off`.
+
+## Runtime verification status
+
+| Runtime | Verification status |
+| --- | --- |
+| Cursor / Claude Code | Upstream tree & generated manifests validated; Claude `SessionStart` hook tested locally. |
+| Antigravity | Adapter terms, omitted `agents/`, `SessionStart` JSON output, and workspace/global installers verified locally. |
+| Codex / GitHub Copilot | Manifests, marketplace entries, adapter coverage, and `SessionStart` hooks tested locally; live third-party `codex`/`copilot` CLIs were not executed in this environment. |
+| Shared `~/.agents/skills/` | Symlink installer and relative adapter resolution (`./references/skills-adapter.md`, `../poteto-mode/references/skills-adapter.md`) verified locally; live Gemini CLI / DeepSeek Harness / Prime Agent sessions were not executed here. |
+
+## Syncing from upstream & checks
+
+```bash
+npm run sync          # pull latest pstack from cursor/plugins@main and regenerate trees
+npm run check         # verify harness trees, docs, links, marketplaces, and version lockstep
+npm test              # run node:test suite (harness, hooks, installer)
+npm pack --dry-run    # inspect npm tarball contents (omits prebuilt harness/ to stay compact)
 ```
 
 ## License

@@ -1,0 +1,46 @@
+{
+  "name": "pstack-all",
+  "version": "0.15.51",
+  "description": "Standalone pstack distribution with multi-harness adapters, SessionStart hooks, and CLI installer for Cursor, Claude Code, Antigravity, Codex, GitHub Copilot, and shared ~/.agents/skills harnesses.",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://github.com/qiwihui/pstack-all#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qiwihui/pstack-all.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "pstack-all": "bin/pstack-all.mjs"
+  },
+  "files": [
+    "bin/",
+    "lib/",
+    "adapters/",
+    "hooks/",
+    "pstack/",
+    "README.md",
+    "README.zh-CN.md",
+    ".pstack-upstream.json",
+    "!pstack/automations/**"
+  ],
+  "scripts": {
+    "sync": "node scripts/sync-pstack.mjs",
+    "generate": "node scripts/generate-pstack-harness-trees.mjs",
+    "check": "node scripts/generate-pstack-harness-trees.mjs --check && node scripts/check-docs.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "prepack": "npm run check && npm test"
+  },
+  "keywords": [
+    "pstack",
+    "poteto-mode",
+    "antigravity",
+    "claude-code",
+    "codex",
+    "copilot",
+    "cursor",
+    "agent-skills"
+  ]
+}

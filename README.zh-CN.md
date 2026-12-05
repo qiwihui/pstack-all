@@ -2,67 +2,128 @@
 
 [English](./README.md) | 简体中文
 
-[`cursor/plugins/pstack`](https://github.com/cursor/plugins/tree/main/pstack) 的独立同步镜像，面向 **Cursor**、**Claude Code** 与 **Google Antigravity** 提供多端插件分发。
+[`cursor/plugins/pstack`](https://github.com/cursor/plugins/tree/main/pstack) 的独立同步镜像，面向 **Cursor**、**Claude Code**、**Google Antigravity**、**Codex**、**GitHub Copilot** 与通用 **`~/.agents/skills/`** 运行端提供多端插件分发、`SessionStart` 自动路由 Hook 及零依赖安装器。
+
+本仓库仅原样同步上游 `pstack/`（60 个 skill、2 个 agent），通过外部适配器按需生成各端产物。
 
 ## 目录结构
 
 - [`pstack/`](./pstack/) — 从 `cursor/plugins/pstack` 原样同步的上游内容（Cursor 原生格式）。
-- [`adapters/antigravity.md`](./adapters/antigravity.md) — Antigravity 适配层文档，将 Cursor 的工具、子代理、模型层级、规则与路径映射至 Antigravity。
-- [`harness/pstack/antigravity/`](./harness/pstack/antigravity/) — 自动生成的 Google Antigravity 插件（包含 `.antigravity-plugin/plugin.json`、`plugin.json`、`skills/`、适配后的 `agents/`、`assets/logo.png`、`docs/harness/antigravity.md`、`docs/guide/`）。
-- [`harness/pstack/claude-code/`](./harness/pstack/claude-code/) — 自动生成的 Claude Code 插件。
-- [`scripts/sync-pstack.mjs`](./scripts/sync-pstack.mjs) — 通过 `sparse-checkout` 从 `cursor/plugins` 单独拉取 `pstack/`，更新 [`.pstack-upstream.json`](./.pstack-upstream.json) 并重新生成各端 harness 目录。
-- [`scripts/generate-pstack-harness-trees.mjs`](./scripts/generate-pstack-harness-trees.mjs) — 校验适配器覆盖率与相对链接，生成 `claude-code` 与 `antigravity` 两套插件树（支持 `--check` 用于 CI 校验）。
+- [`adapters/`](./adapters/) — 各运行端适配文档（`antigravity.md`、`codex.md`、`copilot.md`、`skills.md`），将 Cursor 的工具、子代理、模型、规则与路径映射到对应平台。
+- [`hooks/`](./hooks/) — 跨端 `SessionStart` 自动路由 Hook 与 POSIX `awk` 模型表校验脚本。
+- [`lib/`](./lib/) 与 [`bin/pstack-all.mjs`](./bin/pstack-all.mjs) — 共享多端生成引擎与零依赖 CLI 安装器。
+- [`harness/pstack/`](./harness/pstack/) — 自动生成的 5 套运行端目录（`claude-code`、`antigravity`、`codex`、`copilot`、`skills`）。
+- [`scripts/sync-pstack.mjs`](./scripts/sync-pstack.mjs) — 通过 `sparse-checkout` 从 `cursor/plugins` 单独拉取 `pstack/`，更新 [`.pstack-upstream.json`](./.pstack-upstream.json) 与 [`package.json`](./package.json) 版本号，并重新生成各端目录。
+- [`scripts/generate-pstack-harness-trees.mjs`](./scripts/generate-pstack-harness-trees.mjs) — 校验适配器覆盖率与相对链接，生成全部 5 套插件树（支持 `--check` 用于 CI 校验）。
+- [`scripts/check-docs.mjs`](./scripts/check-docs.mjs) — 校验文档相对链接、marketplace 清单、版本号一致性及下方中文 Skills 速查表。
 
 ## 安装方式
 
-### Antigravity
+### 统一安装 CLI（`pstack-all`）
 
-使用 Antigravity CLI 安装：
+在本地克隆仓库中运行（发布 npm 包后可直接 `npx pstack-all`）：
 
 ```bash
-git clone https://github.com/qiwihui/pstack-all.git
-agy plugin install ./pstack-all/harness/pstack/antigravity
+node bin/pstack-all.mjs            # 交互式选择已安装的运行端（TTY）
+node bin/pstack-all.mjs --list     # 列出支持端与 PATH 检测状态
+node bin/pstack-all.mjs --yes      # 自动安装到当前检测到的全部运行端 CLI
 ```
 
-或使用仓库内置的安装脚本（无需 `agy` CLI）：
+常用参数：
+
+| 参数 | 作用 |
+| --- | --- |
+| `--only <ids>` | 指定要安装的运行端（`agy,claude,codex,copilot,skills`） |
+| `--workspace <dir>` | 安装到工作区目录 `<dir>/.agents/plugins`（`agy`）或 `<dir>/.agents/skills`（`skills`） |
+| `--symlink` | 对 `agy` 使用软链接而非复制 |
+| `--cli` / `--copy` | 对 Antigravity 强制使用 `agy plugin install` 或直接文件复制 |
+| `--dry-run` | 仅打印执行计划，不写入文件或运行外部命令 |
+
+> 说明：`--yes` 默认不会自动勾选 `skills`（`~/.agents/skills/`），避免 Codex 同时加载插件版与共享目录版导致技能重复。
+
+### 分平台安装
+
+#### Antigravity
+
+- **规避 4 倍计费陷阱**：Antigravity 会按 4 倍标准配额计费插件 `agents/` 目录下的自定义 Agent（见 [antigravity-cli#1890](https://github.com/google-antigravity/antigravity-cli/issues/1890)）。因此 [`harness/pstack/antigravity/`](./harness/pstack/antigravity/) 移除了顶层 `agents/` 目录，将 agent 提示词放到 `references/agents/`，并在适配器中路由到内置 `self` 与 `research`。
+- **自动路由与模型表校验**：根目录 [`hooks.json`](./harness/pstack/antigravity/hooks.json) 在 `SessionStart` 阶段自动注入 `poteto-mode` 路由指令，并读取校验 `~/.gemini/config/pstack-models.md`（向下兼容 `~/.gemini/config/rules/pstack-models.md`）中的 `inherit` / `pro` / `flash` / `flash_lite` 配置。
 
 ```bash
-# 全局安装（~/.gemini/config/plugins/pstack）
+# 通过统一安装器（PATH 有 agy 时调用 agy plugin install，否则直接复制到 ~/.gemini/config/plugins/pstack）
+node bin/pstack-all.mjs --only agy --yes
+
+# 或直接使用 agy CLI 安装
+agy plugin install ./harness/pstack/antigravity
+
+# 或使用独立安装脚本
 ./scripts/install-antigravity.sh
-
-# 工作区安装（<repo>/.agents/plugins/pstack）
 ./scripts/install-antigravity.sh --workspace /path/to/your/repo
-
-# 软链接安装（适合本地开发调试）
-./scripts/install-antigravity.sh --symlink
 ```
 
-安装完成后，开启新的 Antigravity 会话并运行 `/setup-pstack` 或 `/poteto-mode`。
-在 Antigravity 中，`/setup-pstack` 会把各角色的模型层级覆盖写入 `~/.gemini/config/rules/pstack-models.md`（带 `trigger: always_on` frontmatter），且所有包含 Cursor 专有名称的 skill 都会自动指向 [Antigravity 适配器](./adapters/antigravity.md)。
-
-### Claude Code
+#### Claude Code
 
 ```bash
 /plugin marketplace add qiwihui/pstack-all
 /plugin install pstack@pstack-all
 ```
 
-### Cursor
-
-直接使用 [`pstack/`](./pstack/) 目录（或将 `qiwihui/pstack-all` 添加为插件市场）。
-
-## 从上游同步
-
-从 `cursor/plugins@main` 拉取最新 `pstack` 并重新生成 Claude Code 与 Antigravity 插件树：
+#### Codex
 
 ```bash
-node scripts/sync-pstack.mjs
+codex plugin marketplace add qiwihui/pstack-all
+codex plugin add pstack@pstack-all
 ```
 
-校验生成产物是否与上游及适配器保持一致（CI 也会自动执行）：
+使用 [`.agents/plugins/marketplace.json`](./.agents/plugins/marketplace.json) 与 [`harness/pstack/codex/`](./harness/pstack/codex/)。会话中通过 `$pstack:<name>` 或 `/skills` 调用技能。
+
+#### GitHub Copilot（CLI 与 App）
 
 ```bash
-node scripts/generate-pstack-harness-trees.mjs --check
+copilot plugin marketplace add qiwihui/pstack-all
+copilot plugin install pstack@pstack-all
+```
+
+使用 [`.github/plugin/marketplace.json`](./.github/plugin/marketplace.json) 与 [`harness/pstack/copilot/`](./harness/pstack/copilot/)。通过 `skill` 工具按裸名加载，或在 CLI 输入 `/pstack:<name>`。
+
+#### 通用 `~/.agents/skills/`（Gemini CLI、DeepSeek Harness、Prime Agent、skills-only Codex）
+
+```bash
+node bin/pstack-all.mjs --only skills --yes
+```
+
+将全部 skill 软链接到 `~/.agents/skills/`（加 `--workspace` 则链接到工作区 `.agents/skills/`）。该模式无自动 `SessionStart` hook，请直接指名使用 `poteto-mode`，或在 `AGENTS.md` / `GEMINI.md` 中添加常驻指引。
+
+#### Cursor
+
+直接使用 [`pstack/`](./pstack/) 目录，或通过 [`.cursor-plugin/marketplace.json`](./.cursor-plugin/marketplace.json) 添加 `qiwihui/pstack-all` 为插件市场。
+
+## SessionStart Hook 与关闭方式
+
+支持插件 Hook 的运行端（`claude-code`、`antigravity`、`codex`、`copilot`）均打包了 `SessionStart` Hook，用于自动注入 `poteto-mode` 路由指令并读取各端模型表：
+
+- Antigravity：`~/.gemini/config/pstack-models.md`（回退兼容 `~/.gemini/config/rules/pstack-models.md`）
+- Claude Code：`.claude/pstack-models.md`、`${CLAUDE_CONFIG_DIR:-~/.claude}/rules/pstack-models.md` 或 `${CLAUDE_CONFIG_DIR:-~/.claude}/pstack-models.md`
+- Codex：`${CODEX_HOME:-~/.codex}/pstack-models.md`
+- GitHub Copilot：`${COPILOT_HOME:-~/.copilot}/pstack-models.md`
+
+如需关闭自动路由指令（仅保留合法角色覆盖，视运行端支持情况而定），在对应模型表中加入 `session hook: off`，或设置环境变量 `PSTACK_SESSION_HOOK=off`。
+
+## 各端验证状态
+
+| 运行端 | 验证状态 |
+| --- | --- |
+| Cursor / Claude Code | 产物清单与术语覆盖校验通过；Claude `SessionStart` Hook 已通过本地单测验证。 |
+| Antigravity | 已验证无顶层 `agents/`、适配器条款完整、`SessionStart` JSON 输出合法以及全局/工作区安装幂等。 |
+| Codex / GitHub Copilot | 已完成清单格式、Marketplace 索引、适配器术语及 `SessionStart` Hook 本地单测；未在当前环境实际运行第三方 `codex`/`copilot` 客户端。 |
+| 通用 `~/.agents/skills/` | 已本地验证软链接安装幂等性及局部相对适配器链接可解析；未实测 Gemini CLI / DeepSeek Harness / Prime Agent 在线会话。 |
+
+## 从上游同步与本地校验
+
+```bash
+npm run sync          # 从 cursor/plugins@main 同步最新 pstack 并重新生成各端树
+npm run check         # 校验生成产物、README 链接、marketplace、版本号及中文速查表
+npm test              # 运行全套 node:test 单测（harness、hooks、installer）
+npm pack --dry-run    # 预览 npm 发布包内容（不打包重复的 harness/ 目录，按需现场渲染）
 ```
 
 ## Skills 速查表
