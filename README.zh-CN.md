@@ -4,19 +4,19 @@
 
 [English](./README.md) | 简体中文
 
-[`cursor/plugins/pstack`](https://github.com/cursor/plugins/tree/main/pstack) 的独立同步镜像，面向 **Cursor**、**Claude Code**、**Google Antigravity**、**Codex**、**GitHub Copilot** 与通用 **`~/.agents/skills/`** 运行端提供多端插件分发、`SessionStart` 自动路由 Hook 及零依赖安装器。
+[`cursor/plugins/pstack`](https://github.com/cursor/plugins/tree/main/pstack) 的独立同步镜像，面向 **Cursor**、**Claude Code**、**Google Antigravity**、**Codex**、**GitHub Copilot**、**CodeBuddy** 与通用 **`~/.agents/skills/`** 运行端提供多端插件分发、`SessionStart` 自动路由 Hook 及零依赖安装器。
 
 本仓库仅原样同步上游 `pstack/`（60 个 skill、2 个 agent），通过外部适配器按需生成各端产物。
 
 ## 目录结构
 
 - [`pstack/`](./pstack/) — 从 `cursor/plugins/pstack` 原样同步的上游内容（Cursor 原生格式）。
-- [`adapters/`](./adapters/) — 各运行端适配文档（`antigravity.md`、`codex.md`、`copilot.md`、`skills.md`），将 Cursor 的工具、子代理、模型、规则与路径映射到对应平台。
-- [`hooks/`](./hooks/) — 跨端 `SessionStart` 自动路由 Hook 与 POSIX `awk` 模型表校验脚本。
+- [`adapters/`](./adapters/) — 各运行端适配文档（`antigravity.md`、`codebuddy.md`、`codex.md`、`copilot.md`、`skills.md`），将 Cursor 的工具、子代理、模型、规则与路径映射到对应平台。
+- [`hooks/`](./hooks/) — 跨端 `SessionStart` 自动路由 Hook，多数运行端共用的 POSIX `awk` 模型表校验脚本，以及 CodeBuddy 专用的 Node Hook。
 - [`lib/`](./lib/) 与 [`bin/pstack-all.mjs`](./bin/pstack-all.mjs) — 共享多端生成引擎与零依赖 CLI 安装器。
-- [`harness/pstack/`](./harness/pstack/) — 自动生成的 5 套运行端目录（`claude-code`、`antigravity`、`codex`、`copilot`、`skills`）。
+- [`harness/pstack/`](./harness/pstack/) — 自动生成的 6 套运行端目录（`claude-code`、`antigravity`、`codex`、`copilot`、`codebuddy`、`skills`）。
 - [`scripts/sync-pstack.mjs`](./scripts/sync-pstack.mjs) — 通过 `sparse-checkout` 从 `cursor/plugins` 单独拉取 `pstack/`，更新 [`.pstack-upstream.json`](./.pstack-upstream.json) 与 [`package.json`](./package.json) 版本号，并重新生成各端目录。
-- [`scripts/generate-pstack-harness-trees.mjs`](./scripts/generate-pstack-harness-trees.mjs) — 校验适配器覆盖率与相对链接，生成全部 5 套插件树（支持 `--check` 用于 CI 校验）。
+- [`scripts/generate-pstack-harness-trees.mjs`](./scripts/generate-pstack-harness-trees.mjs) — 校验适配器覆盖率与相对链接，生成全部 6 套插件树（支持 `--check` 用于 CI 校验）。
 - [`scripts/check-docs.mjs`](./scripts/check-docs.mjs) — 校验文档相对链接、marketplace 清单、版本号一致性及下方中文 Skills 速查表。
 
 ## 安装方式
@@ -37,7 +37,7 @@ npx pstack-all --yes      # 自动安装到当前检测到的全部运行端 CLI
 
 | 参数 | 作用 |
 | --- | --- |
-| `--only <ids>` | 指定要安装的运行端（`agy,claude,codex,copilot,skills`） |
+| `--only <ids>` | 指定要安装的运行端（`agy,claude,codex,copilot,codebuddy,skills`） |
 | `--workspace <dir>` | 安装到工作区目录 `<dir>/.agents/plugins`（`agy`）或 `<dir>/.agents/skills`（`skills`） |
 | `--symlink` | 对 `agy` 使用软链接而非复制 |
 | `--cli` / `--copy` | 对 Antigravity 强制使用 `agy plugin install` 或直接文件复制 |
@@ -89,6 +89,46 @@ copilot plugin install pstack@pstack-all
 
 使用 [`.github/plugin/marketplace.json`](./.github/plugin/marketplace.json) 与 [`harness/pstack/copilot/`](./harness/pstack/copilot/)。通过 `skill` 工具按裸名加载，或在 CLI 输入 `/pstack:<name>`。
 
+#### CodeBuddy
+
+先添加本仓库为市场，再安装插件。
+
+在 CodeBuddy IDE 中打开插件管理器，点「添加插件来源」，填 `qiwihui/pstack-all`，然后安装 `pstack`。重启 IDE 或执行 `/reload-plugins` 使其加载。
+
+使用独立 CLI：
+
+```bash
+/plugin marketplace add qiwihui/pstack-all
+/plugin install pstack@pstack-all
+```
+
+IDE 内置的 CLI 没有 `marketplace add`，所以在 IDE 里走插件管理器。`--plugin-dir` 属于开发路径，指向一个克隆目录：
+
+```bash
+codebuddy --plugin-dir .
+```
+
+用 npm 安装或只想暂存时，先运行安装器。它会写出一个含 `plugins/pstack` 与 `.codebuddy-plugin/marketplace.json` 的 marketplace 目录：
+
+```bash
+node bin/pstack-all.mjs --only codebuddy --yes
+codebuddy --plugin-dir "<stage dir>/codebuddy"
+```
+
+`--plugin-dir` 会把插件装进 `~/.codebuddy/plugins/cache`，后续会话仍然有效。
+
+要让团队自动获得该市场，可写进 `.codebuddy/settings.json`：
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "pstack-all": { "source": { "source": "github", "repo": "qiwihui/pstack-all" } }
+  }
+}
+```
+
+使用 [`.codebuddy-plugin/marketplace.json`](./.codebuddy-plugin/marketplace.json) 与 [`harness/pstack/codebuddy/`](./harness/pstack/codebuddy/)。IDE 的斜杠菜单按裸名列出这些 skill，直接用 `/poteto-mode`。独立 CLI 按插件命名空间注册，需要写 `/pstack:poteto-mode`。产物包含 `agents/`，可委派给 `pstack:poteto-agent` 与 `pstack:comment-sicko`。各角色模型选择保存在 `~/.codebuddy/pstack-models.md` 或 `<project>/.codebuddy/pstack-models.md`，由随包提供的 `SessionStart` Hook 自动注入。
+
 #### 通用 `~/.agents/skills/`（Gemini CLI、DeepSeek Harness、Prime Agent、skills-only Codex）
 
 ```bash
@@ -103,12 +143,13 @@ npx pstack-all --only skills --yes
 
 ## SessionStart Hook 与关闭方式
 
-支持插件 Hook 的运行端（`claude-code`、`antigravity`、`codex`、`copilot`）均打包了 `SessionStart` Hook，用于自动注入 `poteto-mode` 路由指令并读取各端模型表：
+支持插件 Hook 的运行端（`claude-code`、`antigravity`、`codex`、`copilot`、`codebuddy`）均打包了 `SessionStart` Hook，用于自动注入 `poteto-mode` 路由指令并读取各端模型表：
 
 - Antigravity：`~/.gemini/config/pstack-models.md`（回退兼容 `~/.gemini/config/rules/pstack-models.md`）
 - Claude Code：`.claude/pstack-models.md`、`${CLAUDE_CONFIG_DIR:-~/.claude}/rules/pstack-models.md` 或 `${CLAUDE_CONFIG_DIR:-~/.claude}/pstack-models.md`
 - Codex：`${CODEX_HOME:-~/.codex}/pstack-models.md`
 - GitHub Copilot：`${COPILOT_HOME:-~/.copilot}/pstack-models.md`
+- CodeBuddy：`<project>/.codebuddy/pstack-models.md` 或 `~/.codebuddy/pstack-models.md`。Windows 上 Hook 优先读取 `USERPROFILE`，因为 Git Bash 可能把 `HOME` 指向别处。
 
 如需关闭自动路由指令（仅保留合法角色覆盖，视运行端支持情况而定），在对应模型表中加入 `session hook: off`，或设置环境变量 `PSTACK_SESSION_HOOK=off`。
 
@@ -119,6 +160,7 @@ npx pstack-all --only skills --yes
 | Cursor / Claude Code | 产物清单与术语覆盖校验通过；Claude `SessionStart` Hook 已通过本地单测验证。 |
 | Antigravity | 已验证无顶层 `agents/`、适配器条款完整、`SessionStart` JSON 输出合法以及全局/工作区安装幂等。 |
 | Codex / GitHub Copilot | 已完成清单格式、Marketplace 索引、适配器术语及 `SessionStart` Hook 本地单测；未在当前环境实际运行第三方 `codex`/`copilot` 客户端。 |
+| CodeBuddy | 已在 Windows 上对 CodeBuddy CLI 验证 marketplace 安装、`SessionStart` 注入、`/pstack:<name>` 调用与用户级模型表角色行；IDE 自身的 Hook 执行器用独立探针插件验证过，未用本产物复验。 |
 | 通用 `~/.agents/skills/` | 已本地验证软链接安装幂等性及局部相对适配器链接可解析；未实测 Gemini CLI / DeepSeek Harness / Prime Agent 在线会话。 |
 
 ## 从上游同步与本地校验

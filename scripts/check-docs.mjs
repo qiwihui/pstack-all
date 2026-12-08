@@ -30,6 +30,7 @@ const MARKETPLACES = [
   ".claude-plugin/marketplace.json",
   ".agents/plugins/marketplace.json",
   ".github/plugin/marketplace.json",
+  ".codebuddy-plugin/marketplace.json",
 ];
 
 for (const m of MARKETPLACES) {

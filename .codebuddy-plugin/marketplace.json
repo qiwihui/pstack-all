@@ -1,0 +1,30 @@
+{
+  "name": "pstack-all",
+  "owner": {
+    "name": "qiwihui"
+  },
+  "plugins": [
+    {
+      "name": "pstack",
+      "source": "./harness/pstack/codebuddy",
+      "description": "if you want to go fast, go deep first. pstack helps you write less, but higher quality code. rigorous agent workflows you can parallelize with confidence.",
+      "author": {
+        "name": "Lauren Tan"
+      },
+      "homepage": "https://github.com/qiwihui/pstack-all",
+      "repository": "https://github.com/qiwihui/pstack-all/tree/main/harness/pstack/codebuddy",
+      "license": "MIT",
+      "keywords": [
+        "pstack",
+        "poteto-mode",
+        "workflow",
+        "principles",
+        "agent-style",
+        "subagents",
+        "unslop",
+        "codebuddy"
+      ],
+      "category": "tool"
+    }
+  ]
+}
